@@ -1,0 +1,8 @@
+{
+  "findings": [
+    {"id": "sast-001", "rule_id": "PY-SUBPROCESS-SHELL-TRUE", "severity": "high", "path": "app.py", "line": 5, "message": "User-controlled command is executed through a shell."},
+    {"id": "sast-002", "rule_id": "PY-YAML-UNSAFE-LOAD", "severity": "high", "path": "yaml_config.py", "line": 5, "message": "Unsafe YAML loader may construct arbitrary objects."},
+    {"id": "sca-001", "rule_id": "SCA-PYTHON-VULNERABLE-PACKAGE", "severity": "high", "path": "requirements.txt", "line": 1, "message": "urllib3 version has known vulnerabilities.", "metadata": {"package": "urllib3", "fixed_version": "2.2.2"}},
+    {"id": "sast-003", "rule_id": "PY-SQL-INJECTION", "severity": "critical", "path": "app.py", "line": 1, "message": "Potential dynamic SQL requires data-flow review."}
+  ]
+}

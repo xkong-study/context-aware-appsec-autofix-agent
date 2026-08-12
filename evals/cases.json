@@ -1,0 +1,6 @@
+[
+  {"finding_id": "sast-001", "expected_skill": "python_subprocess_hardening", "expected_status": "verified", "patch_contains": "shell=False"},
+  {"finding_id": "sast-002", "expected_skill": "python_yaml_safe_load", "expected_status": "verified", "patch_contains": "yaml.safe_load"},
+  {"finding_id": "sca-001", "expected_skill": "dependency_upgrade", "expected_status": "verified", "patch_contains": "urllib3==2.2.2"},
+  {"finding_id": "sast-003", "expected_skill": "manual_security_review", "expected_status": "human_review", "patch_contains": ""}
+]
