@@ -14,7 +14,10 @@ This agent automates only approved, deterministic remediations. It generates pat
 
 | Layer | Technology | Responsibility |
 |---|---|---|
-| Workflow | Python, LangGraph | Conditional prepare → patch → verify graph |
+| Triage | Python `ast` | Call graph, reachability, blast radius — decides what a human ever sees |
+| Workflow | Python, LangGraph | Conditional prepare → triage → patch → verify graph |
+| Service | FastAPI | `/v1/triage`, `/v1/scan`, `/v1/callgraph`, `/v1/metrics` |
+| Recovery | Snapshot journal | Automatic rollback when a gate fails after a write |
 | Skills | Typed Python registry | Reusable subprocess, YAML, dependency, and manual-review strategies |
 | Tool boundary | Official MCP Python SDK | Source reads and verification through discovered, permission-scoped tools |
 | Policy RAG | RAGFlow HTTP API | Retrieve internal remediation standards and security policy |
@@ -32,26 +35,24 @@ This agent automates only approved, deterministic remediations. It generates pat
 SAST / SCA finding
         |
         v
-inspect repo architecture + test surface
+build AST call graph -> reachability + blast radius + test coverage
         |
-MCP read source -------- permission-scoped tool discovery and call
+        v
+      TRIAGE ------------------------------> dismissed_unreachable
+        |   \                                (nothing can execute it)
+        |    \---------------------------->  human_review
+        |                                    (unsupported rule, big blast
+        v                                     radius, or untested symbol)
+   isolated patch
         |
-RAGFlow policy retrieval + prior-fix Memory
+   gate 1 path -> gate 2 diff              (static, before any write)
         |
-budgeted Context assembly
-        |
-LangGraph Skill decision
-      /   \
- bounded   unsupported/high-risk
-    |              |
-isolated patch   human review + evidence
-    |
-path/diff policy gate
-    |
-MCP compile + tests
-    |
-verified patch + trace + metrics
+   gate 3 compile -> gate 4 test           (in the isolated workspace)
+        |                    \
+   verified patch             \--> automatic rollback + journal
 ```
+
+Most findings never reach the patch step. That is the design working.
 
 ## What is implemented
 
@@ -85,18 +86,38 @@ RAGFlow is called through `POST /api/v1/retrieval` with the configured dataset I
 ## Evaluation
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests   # 34 tests
 python3 evals/run_evals.py
 ```
 
-The checked-in evaluation set covers three bounded fixes and one critical manual-review case. It measures:
+The fixture is a small service containing seven real findings across live and
+abandoned code. Routing them produces:
 
-- Skill Accuracy;
-- Decision Accuracy (`verified` vs `human_review`);
-- Patch Expectation Rate;
-- Auto-Fix Verification Rate among findings approved for automation.
+| finding | location | reachability | route |
+|---|---|---|---|
+| `PY-SUBPROCESS-SHELL-TRUE` | `run_diagnostic` | reachable (`main → handle_request → run_diagnostic`) | **auto_fix** → verified |
+| `PY-YAML-UNSAFE-LOAD` | `parse_config` | reachable | **auto_fix** → verified |
+| `SCA-PYTHON-VULNERABLE-PACKAGE` | `requirements.txt` | no call-graph position | **auto_fix** → verified |
+| `PY-SQL-INJECTION` | `lookup_user` | unreachable | **human_review** |
+| `PY-SUBPROCESS-SHELL-TRUE` | `rebuild_search_index` | unreachable | **dismissed** |
+| `PY-YAML-UNSAFE-LOAD` | `parse_vendor_manifest` | unreachable | **dismissed** |
+| `PY-SUBPROCESS-SHELL-TRUE` | `import_legacy_dump` | unreachable | **dismissed** |
 
-The current deterministic fixture produces 1.0 on all four measures. These are regression results for the included synthetic cases, not production effectiveness claims.
+One of seven reaches a human: a **triage reduction of 0.857** on this fixture.
+The SQL finding is the case worth reading twice — it is in dead code, and it is
+*still* escalated, because dead code gets called again and a never-automated
+rule outranks reachability.
+
+Gating measures, all 1.0: route accuracy, skill accuracy, decision accuracy,
+patch expectation rate, reachability accuracy, auto-fix verification rate, and
+`no_unreviewed_escapes` — the last asserts that nothing the fixture marks as
+needing a human was silently dismissed. Triage reduction is reported but
+deliberately not gated, since it is a property of the fixture's mix of live and
+dead code rather than of the code under test.
+
+**These are regression results for the included synthetic cases. They are not
+production effectiveness claims, and the triage reduction on any real
+repository depends entirely on how much dead code it carries.**
 
 ## Monitoring
 
@@ -132,8 +153,18 @@ docker run --rm \
 
 ## Resume version
 
-**Context-Aware AppSec Auto-Fix Agent — Python, LangGraph, RAGFlow, MCP, Docker**
+**Context-Aware AppSec Auto-Fix Agent — Python, LangGraph, FastAPI, RAGFlow, MCP**
 
-- Built a context-aware AppSec remediation agent that correlates SAST/SCA findings with repository architecture, source context, internal security policy, and prior fix outcomes to decide whether a vulnerability is safe to auto-remediate.
-- Orchestrated reusable remediation Skills with LangGraph and permission-scoped MCP tools; combined RAGFlow policy retrieval, bounded cross-run Memory, and explicit Context budgeting across long-running fix workflows.
-- Generated reviewable Git patches in isolated workspaces and enforced path/diff policy, compilation, and test gates; added versioned evals and trace metrics for skill accuracy, verified-fix rate, human-review rate, and p95 latency.
+- Built an AST call graph over the target repository and used reachability,
+  blast radius and test coverage to triage SAST/SCA findings before
+  remediation; on the benchmark fixture 6 of 7 findings are routed without
+  human review, and unreachable findings are dismissed with the call-path
+  evidence for the decision.
+- Enforced four ordered safety gates — path, diff, compile, test — with the
+  static gates evaluated before anything is written to disk, and a snapshot
+  journal that automatically restores the working tree when a gate fails after
+  a write.
+- Orchestrated bounded remediation Skills with LangGraph and permission-scoped
+  MCP tools, combining RAGFlow policy retrieval, cross-run Memory and explicit
+  context budgeting; exposed the workflow over FastAPI with versioned evals
+  covering routing, reachability and verification.

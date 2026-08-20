@@ -41,6 +41,11 @@ class FixResult:
     latency_ms: float = 0
     workspace: str = ""
     agent_steps: list[str] = field(default_factory=list)
+    # Where triage sent this finding, and the call-graph evidence behind it.
+    triage: dict[str, Any] = field(default_factory=dict)
+    impact: dict[str, Any] = field(default_factory=dict)
+    # Present whenever a patch was written and then withdrawn.
+    rollback: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {**asdict(self), "finding": asdict(self.finding)}

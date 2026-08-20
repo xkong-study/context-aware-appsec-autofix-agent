@@ -3,7 +3,12 @@ name = "context-aware-appsec-autofix-agent"
 version = "0.1.0"
 description = "Evidence-first AppSec remediation agent with Skills, MCP, Memory, Context and RAG"
 requires-python = ">=3.11"
-dependencies = ["langgraph>=0.2.30,<1.1", "mcp>=1.27,<2"]
+dependencies = [
+  "langgraph>=0.2.30,<1.1",
+  "mcp>=1.27,<2",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
+]
 
 [project.scripts]
 autofix-agent = "autofix_agent.cli:main"
